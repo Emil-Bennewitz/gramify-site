@@ -111,7 +111,7 @@
     } catch (x) {}
 
     var fd = new FormData();
-    fd.append("code", code); fd.append("email", email); fd.append("wish", $("wish").value.trim());
+    fd.append("email", email); fd.append("wish", $("wish").value.trim());
     files.forEach(function (it) { fd.append("photos", it.file, it.name); });
 
     var xhr = new XMLHttpRequest();
@@ -152,6 +152,7 @@
       fail(msg);
     };
     xhr.open("POST", GramifyAPI.url("/api/orders"));
+    xhr.setRequestHeader("X-Gramify-Code", code);   // checked before the server unpacks the photos
     xhr.send(fd);
   });
 
