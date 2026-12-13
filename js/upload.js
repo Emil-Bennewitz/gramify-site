@@ -129,12 +129,21 @@
       if (xhr.status >= 200 && xhr.status < 300 && body && body.ok) {
         $("form").hidden = true;
         var n = body.photos, m = body.eta_minutes;
-        var t = "Got it \u2014 " + n + (n === 1 ? " photo" : " photos") + ". We'll email you at ";
+        var t = "Got it \u2014 " + n + (n === 1 ? " photo" : " photos") + ". Ready in about " + m + " minutes. We'll also email the link to ";
         var p = $("done-text"); p.textContent = ""; p.appendChild(document.createTextNode(t));
         var b = document.createElement("b"); b.textContent = email; p.appendChild(b);
-        p.appendChild(document.createTextNode(" in about " + m + " minutes."));
+        p.appendChild(document.createTextNode(" (while gramify is in testing, that email goes to the developer, who forwards it)."));
+        if (body.results_token) {
+          var url = new URL("results.html#" + body.results_token, location.href).href;
+          $("done-url").value = url; $("done-open").href = url; $("done-link").hidden = false;
+          $("done-copy").onclick = function () {
+            var done = function () { $("done-copy").textContent = "Copied"; };
+            if (navigator.clipboard) navigator.clipboard.writeText(url).then(done, function () { $("done-url").select(); });
+            else { $("done-url").select(); document.execCommand("copy"); done(); }
+          };
+        }
         $("done-credits").textContent = body.credits_left + (body.credits_left === 1 ? " credit left." : " credits left.");
-        $("done").hidden = false; window.scrollTo(0, 0);
+        $("done").hidden = false; $("done").scrollIntoView({ behavior: "smooth", block: "start" });
         return;
       }
       var err = GramifyAPI.toError(xhr.status, body);

@@ -44,7 +44,7 @@
 
   <label for="email">Your email</label>
   <input type="email" id="email" autocomplete="email" required placeholder="you@example.com">
-  <div class="hint" style="margin-top:4px">We send your results link here. May take upwards of 30 minutes per photo.</div>
+  <div class="hint" style="margin-top:4px">We send your results link here. May take upwards of 30 minutes per photo. <b>While gramify is in testing, all result emails go to the developer, who forwards your link to you.</b></div>
 
   <label for="code">Code</label>
   <input type="text" id="code" autocomplete="off" spellcheck="false" placeholder="GRM-XXXX-XXXX-XXXX" maxlength="19" required>
@@ -59,6 +59,11 @@
 <div class="card" id="done" hidden>
   <h1 style="font-size:22px">Got it.</h1>
   <p id="done-text"></p>
+  <div class="resultlink" id="done-link" hidden>
+    <p><b>Your private results link</b> &mdash; save it (bookmark or copy). Your results appear there when they're ready.</p>
+    <div class="linkrow"><input type="text" id="done-url" readonly aria-label="Your results link"><button type="button" class="btn ghost" id="done-copy">Copy</button></div>
+    <p><a id="done-open" href="#">Open results page</a></p>
+  </div>
   <p class="muted small" id="done-credits"></p>
   <p><a href="index.html">Send more photos</a></p>
 </div>

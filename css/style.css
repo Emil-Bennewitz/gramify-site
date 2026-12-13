@@ -94,3 +94,9 @@ footer { margin-top: 48px; color: var(--muted); font-size: 13px; }
 @media (max-width: 480px) {
   h1 { font-size: 24px; } .card { padding: 16px; } .lead { font-size: 17px; }
 }
+
+/* results link on the confirmation */
+.resultlink { margin: 18px 0 8px; padding: 14px; border-radius: 10px; background: var(--soft); }
+.resultlink p { margin: 0 0 10px; }
+.linkrow { display: flex; gap: 8px; margin-bottom: 10px; }
+.linkrow input { flex: 1; min-width: 0; font-size: 14px; }

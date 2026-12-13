@@ -32,7 +32,7 @@
     if (p.status !== "done" || !p.versions || !p.versions.length) {
       var f = document.createElement("div"); f.className = "failed";
       var busy = p.status === "queued" || p.status === "running" || p.status === "waiting_limit";
-      f.textContent = busy ? "Still working on this photo. Check back later, we'll also email you."
+      f.textContent = busy ? "Still working on this photo. Check back on this page later."
                            : "We couldn't edit this photo. Its credit was refunded. Sorry about that.";
       sec.appendChild(f); return sec;
     }
