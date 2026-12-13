@@ -22,11 +22,18 @@
   })();
 
   // --- health
-  GramifyAPI.health().then(function (h) {
-    if (h && h.worker === false) $("paused").hidden = false;   // do not block submit: photos wait in the queue
-  }, function () {
-    offline = true; $("offline").hidden = false; update();
-  });
+  // checked on load and again every 15 s, so a page opened while the editor was off recovers by itself
+  function checkHealth() {
+    GramifyAPI.health().then(function (h) {
+      offline = false; $("offline").hidden = true;
+      $("paused").hidden = !(h && h.worker === false);   // do not block submit: photos wait in the queue
+      update();
+    }, function () {
+      offline = true; $("offline").hidden = false; update();
+    });
+  }
+  checkHealth();
+  setInterval(function () { if (!uploading) checkHealth(); }, 15000);
 
   // --- files
   function fmt(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
@@ -96,6 +103,13 @@
   function validFiles() { return files.length > 0 && files.every(function (f) { return !f.problem; }); }
   function update() {
     $("submit").disabled = offline || uploading || !validFiles();
+    // say why the button is grey
+    var why = "";
+    if (uploading) why = "";
+    else if (offline) why = "Can't send right now: the editor is offline. This page checks again every 15 seconds.";
+    else if (!files.length) why = "Add at least one photo to send.";
+    else if (!validFiles()) why = "Remove the photos marked in red first.";
+    $("why").textContent = why; $("why").hidden = !why;
   }
   function showMsg(t) { var m = $("msg"); m.textContent = t; m.hidden = !t; }
 
