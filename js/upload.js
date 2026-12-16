@@ -146,7 +146,7 @@
         var t = "Got it \u2014 " + n + (n === 1 ? " photo" : " photos") + ". Ready in about " + m + " minutes. We'll also email the link to ";
         var p = $("done-text"); p.textContent = ""; p.appendChild(document.createTextNode(t));
         var b = document.createElement("b"); b.textContent = email; p.appendChild(b);
-        p.appendChild(document.createTextNode(" (while gramify is in testing, that email goes to the developer, who forwards it)."));
+        p.appendChild(document.createTextNode("."));
         if (body.results_token) {
           var url = new URL("results.html#" + body.results_token, location.href).href;
           $("done-url").value = url; $("done-open").href = url; $("done-link").hidden = false;
