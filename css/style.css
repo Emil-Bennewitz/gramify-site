@@ -104,3 +104,6 @@ footer { margin-top: 48px; color: var(--muted); font-size: 13px; }
 .resultlink p { margin: 0 0 10px; }
 .linkrow { display: flex; gap: 8px; margin-bottom: 10px; }
 .linkrow input { flex: 1; min-width: 0; font-size: 14px; }
+
+.zipbox { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 4px 0 18px; }
+.zipbox .muted { font-size: 14px; }

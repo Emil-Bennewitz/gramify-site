@@ -43,10 +43,94 @@
       box.setAttribute("data-sig", sig); box.innerHTML = "";
       photos.forEach(function (p) { box.appendChild(photo(p)); });
     }
+    zipPhotos = photos;
+    zipUi();
     unfinished = photos.some(function (p) { return p.status === "queued" || p.status === "running" || p.status === "waiting_limit"; });
     schedule(unfinished);
   }
   load();
+
+  // ---- "Download everything (.zip)" ----
+  var zipPhotos = [], zipBusy = false, zipMsg = "";
+  function isDone(p) { return p.status === "done" && p.versions && p.versions.length; }
+  function isBusy(p) { return p.status === "queued" || p.status === "running" || p.status === "waiting_limit"; }
+  // same rule as the server's download names (cloudflare/src/helpers/results_view.ts)
+  function stemOf(name) {
+    var base = String(name || "photo").split(/[\\/]/).pop() || "photo";
+    var dot = base.lastIndexOf(".");
+    var raw = dot > 0 ? base.slice(0, dot) : base;
+    return raw.replace(/[^\p{L}\p{N}_.\- ]/gu, "_").replace(/^[ .]+|[ .]+$/g, "") || "photo";
+  }
+  function zipEntries(photos) {
+    var used = {}, out = [];
+    photos.filter(isDone).forEach(function (p) {
+      var stem = stemOf(p.name), n = 1, folder = stem;
+      while (used[folder.toLowerCase()]) { n++; folder = stem + "_" + n; }
+      used[folder.toLowerCase()] = true;
+      var o = p.original || {};
+      if (o.full) out.push({ photo: p.name, url: absUrl(o.full), path: folder + "/" + folder + "_original.jpg" });
+      p.versions.forEach(function (v) {
+        if (v.full) out.push({ photo: p.name, url: absUrl(v.full), path: folder + "/" + folder + "_gramify_" + v.id + ".jpg" });
+      });
+    });
+    return out;
+  }
+  function zipUi() {
+    var ready = zipPhotos.filter(isDone).length;
+    $("zipbox").hidden = ready === 0;
+    $("zipbtn").disabled = zipBusy;
+    if (zipBusy) return;
+    var waiting = zipPhotos.filter(isBusy).length;
+    var note = waiting ? waiting + (waiting === 1 ? " photo is" : " photos are") + " still being edited and " + (waiting === 1 ? "is" : "are") + " not included." : "";
+    $("zipnote").textContent = zipMsg || note;
+  }
+  function fetchFile(e) {
+    function once() {
+      return fetch(e.url).then(function (r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.arrayBuffer();
+      });
+    }
+    return once().catch(function () { return once(); });
+  }
+  function makeZip() {
+    var entries = zipEntries(zipPhotos);
+    if (!entries.length || zipBusy) return;
+    var skipped = zipPhotos.filter(function (p) { return !isDone(p); }).length;
+    zipBusy = true; zipMsg = ""; zipUi();
+    var note = $("zipnote"), chunks = [], failed = null;
+    note.textContent = "Packing 0 of " + entries.length + " files\u2026";
+    var zip = new fflate.Zip(function (err, chunk) {
+      if (err) { failed = failed || err; return; }
+      chunks.push(chunk);
+    });
+    var i = 0;
+    function next() {
+      if (i >= entries.length) { zip.end(); return Promise.resolve(); }
+      var e = entries[i];
+      return fetchFile(e).then(function (buf) {
+        var f = new fflate.ZipPassThrough(e.path);   // store only: JPEGs are already compressed
+        zip.add(f); f.push(new Uint8Array(buf), true);
+        i++; note.textContent = "Packing " + i + " of " + entries.length + " files\u2026";
+        return next();
+      }, function () {
+        var err = new Error("Could not load " + e.path.split("/").pop()); err.photo = e.photo; throw err;
+      });
+    }
+    next().then(function () {
+      if (failed) throw failed;
+      var url = URL.createObjectURL(new Blob(chunks, { type: "application/zip" }));
+      var link = document.createElement("a"); link.href = url; link.download = "gramify_results.zip";
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+      zipMsg = "Done: " + entries.length + " files in gramify_results.zip." +
+        (skipped ? " " + skipped + (skipped === 1 ? " photo was" : " photos were") + " not included (not finished)." : "");
+    }).catch(function (err) {
+      try { zip.terminate(); } catch (x) { /* ignore */ }
+      zipMsg = "Sorry, the download didn't work" + (err && err.photo ? " (problem with \u201c" + err.photo + "\u201d)" : "") + ". Please try again.";
+    }).then(function () { zipBusy = false; zipUi(); });
+  }
+  $("zipbtn").onclick = makeZip;
 
   function photo(p) {
     var sec = document.createElement("section"); sec.className = "photo";
