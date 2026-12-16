@@ -6,25 +6,47 @@
 
   function say(t) { status.textContent = t; status.hidden = false; $("content").hidden = true; }
   function a(href, text, cls, dl) {
-    var el = document.createElement("a"); el.href = href; el.textContent = text; el.className = cls || "";
-    if (dl) el.setAttribute("download", ""); el.rel = "noopener"; return el;
+    // downloads are plain links: the API answers ?download=1 with Content-Disposition: attachment
+    var el = document.createElement("a"); el.href = dl ? href + (href.indexOf("?") < 0 ? "?" : "&") + "download=1" : href;
+    el.textContent = text; el.className = cls || ""; el.rel = "noopener"; return el;
   }
   function absUrl(p) { return /^https?:/.test(p) ? p : GramifyAPI.url(p); }
 
   if (!token) return say("This link doesn't exist.");
 
-  GramifyAPI.results(token).then(show, function (e) {
-    if (e.status === 404) say("This link doesn't exist.");
-    else if (e.status === 410) say("These results were deleted after 7 days.");
-    else say(e.message);
-  });
+  var timer = null;
+  var unfinished = true;   // until the first answer we assume photos are still being edited
+  function load() {
+    GramifyAPI.results(token).then(show, function (e) {
+      if (e.status === 404) { say(e.message && e.error !== "error" ? e.message : "This link doesn't exist."); schedule(false); }
+      else if (e.status === 410) { say(e.message && e.error !== "error" ? e.message : "These results were deleted after 7 days."); schedule(false); }
+      else {
+        // network trouble / server error: keep what is on screen and try again later (while photos are still unfinished)
+        if (!box.children.length) say(e.message);
+        schedule(unfinished);
+      }
+    });
+  }
+  var box = $("photos");
+  function schedule(unfinished) {
+    clearTimeout(timer);
+    if (unfinished) timer = setTimeout(load, 45000);
+  }
 
   function show(r) {
     status.hidden = true; $("content").hidden = false;
     $("expires").textContent = "Available until " + r.expires + ".";
-    var box = $("photos");
-    (r.photos || []).forEach(function (p) { box.appendChild(photo(p)); });
+    var photos = r.photos || [];
+    // rebuild only when something changed, so a slider the person is using is not reset every 45 s
+    var sig = JSON.stringify(photos.map(function (p) { return [p.id, p.status]; }));
+    if (sig !== box.getAttribute("data-sig")) {
+      box.setAttribute("data-sig", sig); box.innerHTML = "";
+      photos.forEach(function (p) { box.appendChild(photo(p)); });
+    }
+    unfinished = photos.some(function (p) { return p.status === "queued" || p.status === "running" || p.status === "waiting_limit"; });
+    schedule(unfinished);
   }
+  load();
 
   function photo(p) {
     var sec = document.createElement("section"); sec.className = "photo";
@@ -33,7 +55,7 @@
       var f = document.createElement("div"); f.className = "failed";
       var busy = p.status === "queued" || p.status === "running" || p.status === "waiting_limit";
       f.textContent = busy ? "Still working on this photo. Check back on this page later."
-                           : "We couldn't edit this photo. Its credit was refunded. Sorry about that.";
+                           : "This photo couldn't be edited; its credit was returned.";
       sec.appendChild(f); return sec;
     }
     var orig = p.original || {};

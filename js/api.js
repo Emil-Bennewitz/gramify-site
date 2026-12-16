@@ -14,8 +14,8 @@
     };
   }
 
-  function request(method, path, json) {
-    var opts = { method: method, headers: {} };
+  function request(method, path, json, headers) {
+    var opts = { method: method, headers: headers || {} };
     if (json !== undefined) {
       opts.headers["Content-Type"] = "application/json";
       opts.body = JSON.stringify(json);
@@ -26,7 +26,7 @@
         return body;
       });
     }, function () {
-      throw { status: 0, error: "offline", message: "Can't reach the editor right now. Please try again later." };
+      throw { status: 0, error: "offline", message: "Can't reach gramify right now. Please check your connection and try again." };
     });
   }
 
@@ -34,6 +34,8 @@
     url: url,
     health: function () { return request("GET", "/api/health"); },
     credits: function (code) { return request("POST", "/api/credits", { code: code }); },
+    createOrder: function (code, body) { return request("POST", "/api/orders", body, { "X-Gramify-Code": code }); },
+    commit: function (order, token) { return request("POST", "/api/orders/" + encodeURIComponent(order) + "/commit", undefined, { "X-Upload-Token": token }); },
     results: function (token) { return request("GET", "/api/results/" + encodeURIComponent(token)); },
     toError: toError
   };

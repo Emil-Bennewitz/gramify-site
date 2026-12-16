@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" sizes="16x16" href="img/favicon_16.png">
 <link rel="icon" type="image/svg+xml" href="img/gramify_icon.svg">
 <link rel="apple-touch-icon" href="img/gramify_icon_180.png">
-<link rel="stylesheet" href="css/style.css?v=20261216121158">
+<link rel="stylesheet" href="css/style.css?v=20261216131917">
 </head>
 <body>
 <div class="wrap">
@@ -26,14 +26,13 @@
   <figcaption>Example: original and edited version. Drag to compare.</figcaption>
 </figure>
 
-<div id="offline" class="notice" hidden>The editor is offline right now &mdash; uploads are paused.</div>
-<div id="paused" class="notice" hidden>The editor is paused right now; your photos will wait in the queue.</div>
+<div id="offline" class="notice" hidden>Can't reach gramify right now. Check your connection; this page tries again by itself.</div>
 
 <form class="card" id="form" novalidate>
   <div class="drop" id="drop">
     <p>Drag photos here</p>
     <button type="button" class="btn ghost" id="choose">Choose photos</button>
-    <input type="file" id="file" multiple hidden accept=".jpg,.jpeg,.png,.heic,.heif,.dng,.cr2,.cr3,.nef,.arw,.orf,.rw2,.raf,.pef,.srw,image/jpeg,image/png">
+    <input type="file" id="file" multiple hidden accept=".jpg,.jpeg,.png,.heic,.heif,.dng,.cr2,.cr3,.nef,.arw,.raf,.orf,.rw2,image/jpeg,image/png">
     <p class="hint" style="margin:10px 0 0">JPG, PNG, HEIC or RAW &middot; up to 80 MB each</p>
   </div>
   <ul class="files" id="files" aria-live="polite"></ul>
@@ -44,7 +43,7 @@
 
   <label for="email">Your email</label>
   <input type="email" id="email" autocomplete="email" required placeholder="you@example.com">
-  <div class="hint" style="margin-top:4px">We send your results link here. May take upwards of 30 minutes per photo.</div>
+  <div class="hint" style="margin-top:4px">We send a confirmation and your results link here. Usually ready within a day.</div>
 
   <label for="code">Code</label>
   <input type="text" id="code" autocomplete="off" spellcheck="false" placeholder="GRM-XXXX-XXXX-XXXX" maxlength="19" required>
@@ -52,6 +51,7 @@
   <label class="check"><input type="checkbox" id="remember"> Remember code on this device</label>
 
   <div class="progress" id="progress" hidden><i></i></div>
+  <p class="hint" id="sent" aria-live="polite" hidden></p>
   <div id="msg" class="notice err" role="alert" hidden></div>
   <div class="submitrow"><button type="submit" class="btn block" id="submit">Send photos</button></div>
   <p class="hint" id="why" aria-live="polite" hidden></p>
@@ -68,12 +68,12 @@
   <p class="muted small" id="done-credits"></p>
   <p><a href="index.html">Send more photos</a></p>
 </div>
-<footer>1 credit = 1 photo. Your photos and results are deleted after 7 days.</footer>
+<footer>1 credit = 1 photo. Photos are stored securely at Cloudflare and deleted after 7 days.</footer>
 </main>
-<script src="js/config.js?v=20261216121158"></script>
-<script src="js/api.js?v=20261216121158"></script>
-<script src="js/slider.js?v=20261216121158"></script>
-<script src="js/upload.js?v=20261216121158"></script>
+<script src="js/config.js?v=20261216131917"></script>
+<script src="js/api.js?v=20261216131917"></script>
+<script src="js/slider.js?v=20261216131917"></script>
+<script src="js/upload.js?v=20261216131917"></script>
 </div>
 </body>
 </html>

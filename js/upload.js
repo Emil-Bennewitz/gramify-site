@@ -1,9 +1,10 @@
 (function () {
-  var MAX = 80 * 1024 * 1024;
-  var EXT = ["jpg","jpeg","png","heic","heif","dng","cr2","cr3","nef","arw","orf","rw2","raf","pef","srw"];
+  var MAX = 80 * 1024 * 1024, MAX_TOTAL = 600 * 1024 * 1024, MAX_COUNT = 20;
+  // RAW list = website/shared/raw_extensions.json (a test checks they agree); plain formats are listed after it.
+  var RAW_EXT = ["dng","cr2","cr3","nef","arw","raf","orf","rw2"];
+  var EXT = ["jpg","jpeg","png","heic","heif"].concat(RAW_EXT);
   var $ = function (id) { return document.getElementById(id); };
   var files = [];
-  var offline = false;
   var uploading = false;
 
   // --- example slider: hidden unless both images load
@@ -21,16 +22,10 @@
     });
   })();
 
-  // --- health
-  // checked on load and again every 15 s, so a page opened while the editor was off recovers by itself
+  // --- health: only informs; sending is never blocked because the editor is offline (photos wait in the mailbox)
   function checkHealth() {
-    GramifyAPI.health().then(function (h) {
-      offline = false; $("offline").hidden = true;
-      $("paused").hidden = !(h && h.worker === false);   // do not block submit: photos wait in the queue
-      update();
-    }, function () {
-      offline = true; $("offline").hidden = false; update();
-    });
+    GramifyAPI.health().then(function () { $("offline").hidden = true; },
+                             function () { $("offline").hidden = false; });
   }
   checkHealth();
   setInterval(function () { if (!uploading) checkHealth(); }, 15000);
@@ -101,73 +96,109 @@
 
   // --- submit
   function validFiles() { return files.length > 0 && files.every(function (f) { return !f.problem; }); }
+  function totalSize() { return files.reduce(function (n, f) { return n + f.size; }, 0); }
+  function limitProblem() {
+    if (files.length > MAX_COUNT) return "You can send up to " + MAX_COUNT + " photos at a time. Please remove " + (files.length - MAX_COUNT) + ".";
+    if (totalSize() > MAX_TOTAL) return "That's " + fmt(totalSize()) + " in total; the limit is 600 MB per order. Please remove a few photos.";
+    if (typeof creditsOk === "number" && creditsOk < files.length)
+      return "You have " + creditsOk + (creditsOk === 1 ? " credit" : " credits") + " but selected " + files.length + " photos. Remove photos or ask for more credits.";
+    return "";
+  }
   function update() {
-    $("submit").disabled = offline || uploading || !validFiles();
-    // say why the button is grey
+    $("submit").disabled = uploading || !validFiles();
     var why = "";
     if (uploading) why = "";
-    else if (offline) why = "Can't send right now: the editor is offline. This page checks again every 15 seconds.";
     else if (!files.length) why = "Add at least one photo to send.";
     else if (!validFiles()) why = "Remove the photos marked in red first.";
+    else why = limitProblem();
     $("why").textContent = why; $("why").hidden = !why;
   }
   function showMsg(t) { var m = $("msg"); m.textContent = t; m.hidden = !t; }
+
+  // PUT one file with per-file progress; retried up to 3 times (network errors and 5xx)
+  function putFile(order, token, slot, it, onProgress, tries) {
+    tries = tries || 1;
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      xhr.upload.onprogress = function (ev) { if (ev.lengthComputable) onProgress(ev.loaded); };
+      function failed(err) {
+        if (tries < 3 && (!err || err.status === 0 || err.status >= 500)) {
+          setTimeout(function () { putFile(order, token, slot, it, onProgress, tries + 1).then(resolve, reject); }, 400 * tries);
+        } else reject(err || GramifyAPI.toError(0, null));
+      }
+      xhr.onerror = xhr.onabort = xhr.ontimeout = function () { failed({ status: 0, error: "offline", message: "The upload didn't go through. Check your connection and try again." }); };
+      xhr.onload = function () {
+        var body = null; try { body = JSON.parse(xhr.responseText); } catch (x) {}
+        if (xhr.status >= 200 && xhr.status < 300 && body && body.ok) { onProgress(it.size); return resolve(body); }
+        var err = GramifyAPI.toError(xhr.status, body);
+        err.message = it.name + ": " + err.message;
+        failed(err);
+      };
+      xhr.open("PUT", GramifyAPI.url("/api/orders/" + encodeURIComponent(order) + "/photos/" + slot));
+      xhr.setRequestHeader("X-Upload-Token", token);
+      xhr.send(it.file);
+    });
+  }
+
+  function showDone(body, email) {
+    $("form").hidden = true;
+    var n = body.photos;
+    var p = $("done-text"); p.textContent = "";
+    p.appendChild(document.createTextNode("Got it \u2014 " + n + (n === 1 ? " photo" : " photos") + ". " + (body.eta_text || "Usually ready within a day") .replace(/\.?$/, ".") + " We've emailed a confirmation to "));
+    var b = document.createElement("b"); b.textContent = email; p.appendChild(b);
+    p.appendChild(document.createTextNode("."));
+    if (body.results_url) {
+      var url = body.results_url;
+      $("done-url").value = url; $("done-open").href = url; $("done-link").hidden = false;
+      $("done-copy").onclick = function () {
+        var done = function () { $("done-copy").textContent = "Copied"; };
+        if (navigator.clipboard) navigator.clipboard.writeText(url).then(done, function () { $("done-url").select(); });
+        else { $("done-url").select(); document.execCommand("copy"); done(); }
+      };
+    }
+    $("done-credits").textContent = body.credits_left + (body.credits_left === 1 ? " credit left." : " credits left.");
+    $("done").hidden = false; $("done").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 
   $("form").addEventListener("submit", function (e) {
     e.preventDefault();
     showMsg("");
     var email = $("email").value.trim(), code = normCode();
-    if (!validFiles()) return showMsg("Please choose at least one photo (remove any marked in red).");
+    if (!files.length) return showMsg("Please choose at least one photo.");
+    if (!validFiles()) return showMsg("Please remove the photos marked in red.");
+    var lp = limitProblem(); if (lp) return showMsg(lp);
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return showMsg("Please enter a valid email address.");
     if (!CODE_RE.test(code)) return showMsg("Please enter your code (GRM-XXXX-XXXX-XXXX).");
     try {
       if ($("remember").checked) localStorage.setItem("gramify_code", code); else localStorage.removeItem("gramify_code");
     } catch (x) {}
 
-    var fd = new FormData();
-    fd.append("email", email); fd.append("wish", $("wish").value.trim());
-    files.forEach(function (it) { fd.append("photos", it.file, it.name); });
-
-    var xhr = new XMLHttpRequest();
-    var bar = $("progress"), fill = bar.firstElementChild;
+    var bar = $("progress"), fill = bar.firstElementChild, sent = $("sent");
     uploading = true; update(); bar.hidden = false; fill.style.width = "0";
     $("submit").textContent = "Uploading\u2026";
-    xhr.upload.onprogress = function (ev) { if (ev.lengthComputable) fill.style.width = (ev.loaded / ev.total * 100) + "%"; };
-    function fail(msg) {
-      uploading = false; bar.hidden = true; $("submit").textContent = "Send photos"; update(); showMsg(msg);
+    function fail(err) {
+      uploading = false; bar.hidden = true; sent.hidden = true; $("submit").textContent = "Send photos"; update();
+      showMsg(err && err.message || "Something went wrong. Please try again.");
     }
-    xhr.onerror = function () { fail("The upload didn't go through. Check your connection and try again."); };
-    xhr.onabort = xhr.onerror;
-    xhr.onload = function () {
-      var body = null; try { body = JSON.parse(xhr.responseText); } catch (x) {}
-      if (xhr.status >= 200 && xhr.status < 300 && body && body.ok) {
-        $("form").hidden = true;
-        var n = body.photos, m = body.eta_minutes;
-        var t = "Got it \u2014 " + n + (n === 1 ? " photo" : " photos") + ". Ready in about " + m + " minutes. We'll also email the link to ";
-        var p = $("done-text"); p.textContent = ""; p.appendChild(document.createTextNode(t));
-        var b = document.createElement("b"); b.textContent = email; p.appendChild(b);
-        p.appendChild(document.createTextNode("."));
-        if (body.results_token) {
-          var url = new URL("results.html#" + body.results_token, location.href).href;
-          $("done-url").value = url; $("done-open").href = url; $("done-link").hidden = false;
-          $("done-copy").onclick = function () {
-            var done = function () { $("done-copy").textContent = "Copied"; };
-            if (navigator.clipboard) navigator.clipboard.writeText(url).then(done, function () { $("done-url").select(); });
-            else { $("done-url").select(); document.execCommand("copy"); done(); }
-          };
+
+    var batch = files.slice(), total = batch.reduce(function (n, f) { return n + f.size; }, 0) || 1;
+    GramifyAPI.createOrder(code, { email: email, wish: $("wish").value.trim(), photos: batch.map(function (f) { return { name: f.name, size: f.size }; }) })
+      .then(function (o) {
+        var done = 0, doneBytes = 0;
+        function show(cur) {
+          fill.style.width = ((doneBytes + cur) / total * 100) + "%";
+          sent.textContent = done + " of " + batch.length + " sent"; sent.hidden = false;
         }
-        $("done-credits").textContent = body.credits_left + (body.credits_left === 1 ? " credit left." : " credits left.");
-        $("done").hidden = false; $("done").scrollIntoView({ behavior: "smooth", block: "start" });
-        return;
-      }
-      var err = GramifyAPI.toError(xhr.status, body);
-      var msg = err.message;
-      if (err.error === "bad_file" && err.file && msg.indexOf(err.file) < 0) msg = err.file + ": " + msg;
-      fail(msg);
-    };
-    xhr.open("POST", GramifyAPI.url("/api/orders"));
-    xhr.setRequestHeader("X-Gramify-Code", code);   // checked before the server unpacks the photos
-    xhr.send(fd);
+        show(0);
+        var chain = Promise.resolve();
+        batch.forEach(function (it, i) {
+          chain = chain.then(function () {
+            return putFile(o.order, o.upload_token, o.slots ? o.slots[i] : i, it, show).then(function () { done++; doneBytes += it.size; show(0); });
+          });
+        });
+        return chain.then(function () { return GramifyAPI.commit(o.order, o.upload_token); });
+      })
+      .then(function (body) { uploading = false; showDone(body, email); }, fail);
   });
 
   update();
