@@ -89,6 +89,18 @@
     });
   }
   codeEl.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(checkCode, 300); update(); });
+
+  // --- public code (first come, first served): show how many credits are left, hide when used up
+  (function () {
+    var box = $("trycode"); if (!box) return;
+    var pub = box.getAttribute("data-code");
+    GramifyAPI.credits(pub).then(function (r) {
+      if (!r.credits) { box.hidden = true; return; }
+      var s = $("publeft"); s.className = "left";
+      s.textContent = r.credits + (r.credits === 1 ? " photo left." : " photos left.");
+    }, function () { box.hidden = true; });
+    $("usepub").onclick = function () { codeEl.value = pub; $("remember").checked = false; checkCode(); update(); };
+  })();
   try {
     var saved = localStorage.getItem("gramify_code");
     if (saved) { codeEl.value = saved; $("remember").checked = true; checkCode(); }
