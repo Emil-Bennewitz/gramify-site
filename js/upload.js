@@ -43,6 +43,59 @@
     });
     render();
   }
+
+  // --- thumbnails: made in the browser from the local file, one at a time (a decoded 12 MP photo takes ~50 MB).
+  // Each entry owns its tile (it.thumb), so removing or re-rendering rows can't mix them up or decode twice.
+  var THUMB_PX = 156;   // 52 px shown, sharp on 3x phone screens
+  var thumbBusy = false;
+  function thumbTile(it) {
+    var t = document.createElement("span"); t.className = "th";
+    t.setAttribute("aria-hidden", "true");   // decorative: the file name is right next to it
+    it.thumb = t;
+    if (it.problem || RAW_EXT.indexOf(ext(it.name)) >= 0) thumbLabel(it); else it.needsThumb = true;
+    return t;
+  }
+  function thumbLabel(it) {
+    var e = ext(it.name);
+    it.thumb.textContent = e && e.length <= 4 ? e.toUpperCase() : "FILE";
+  }
+  function drawThumb(src, w, h) {   // centre square, like object-fit: cover
+    if (!w || !h) throw new Error("empty image");
+    var c = document.createElement("canvas"), side = Math.min(w, h);
+    c.width = c.height = THUMB_PX;
+    var g = c.getContext("2d"); g.imageSmoothingQuality = "high";
+    g.drawImage(src, (w - side) / 2, (h - side) / 2, side, side, 0, 0, THUMB_PX, THUMB_PX);
+    return c;
+  }
+  function thumbFromBitmap(file) {
+    if (!window.createImageBitmap) return Promise.reject();
+    // only the width is given, so the proportions stay; from-image = turn the photo as its EXIF data says
+    return createImageBitmap(file, { imageOrientation: "from-image", resizeWidth: THUMB_PX * 2, resizeQuality: "medium" }).then(function (bmp) {
+      try { return drawThumb(bmp, bmp.width, bmp.height); } finally { bmp.close(); }
+    });
+  }
+  function thumbFromImg(file) {   // browsers without createImageBitmap or its options
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), im = new Image();
+      function end() { im.onload = im.onerror = null; URL.revokeObjectURL(url); im.removeAttribute("src"); }
+      im.onload = function () {
+        try { resolve(drawThumb(im, im.naturalWidth, im.naturalHeight)); } catch (e) { reject(e); }
+        end();
+      };
+      im.onerror = function () { end(); reject(); };
+      im.src = url;
+    });
+  }
+  function nextThumb() {
+    if (thumbBusy) return;
+    var it = files.filter(function (x) { return x.needsThumb; })[0];   // removed photos are no longer in the list
+    if (!it) return;
+    thumbBusy = true; it.needsThumb = false;
+    thumbFromBitmap(it.file).catch(function () { return thumbFromImg(it.file); })
+      .then(function (c) { it.thumb.appendChild(c); }, function () { thumbLabel(it); })   // e.g. HEIC outside Safari
+      .then(function () { thumbBusy = false; setTimeout(nextThumb, 0); });
+  }
+
   function render() {
     var ul = $("files"); ul.innerHTML = "";
     files.forEach(function (it, i) {
@@ -52,9 +105,10 @@
       var b = document.createElement("button"); b.type = "button"; b.textContent = "\u00d7";
       b.setAttribute("aria-label", "Remove " + it.name);
       b.onclick = function () { files.splice(i, 1); render(); };
-      li.appendChild(nm); li.appendChild(sz); li.appendChild(b); ul.appendChild(li);
+      li.appendChild(it.thumb || thumbTile(it)); li.appendChild(nm); li.appendChild(sz); li.appendChild(b); ul.appendChild(li);
     });
     update();
+    nextThumb();
   }
   $("choose").onclick = function () { $("file").click(); };
   $("file").onchange = function () { addFiles(this.files); this.value = ""; };
