@@ -19,7 +19,7 @@
   function load() {
     GramifyAPI.results(token).then(show, function (e) {
       if (e.status === 404) { say(e.message && e.error !== "error" ? e.message : "This link doesn't exist."); schedule(false); }
-      else if (e.status === 410) { say(e.message && e.error !== "error" ? e.message : "These results were deleted after 7 days."); schedule(false); }
+      else if (e.status === 410) { say(e.message && e.error !== "error" ? e.message : "These results have expired and were deleted."); schedule(false); }
       else {
         // network trouble / server error: keep what is on screen and try again later (while photos are still unfinished)
         if (!box.children.length) say(e.message);
